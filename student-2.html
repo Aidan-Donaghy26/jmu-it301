@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student</title>
+</head>
+<body>
+
+
+    <h1>Student Page</h1>
+
+    <p id="welcome"></p>
+    <p id="gradeText">Loading your grade...</p>
+
+    <button type="button" id="logout">Log Out</button>
+
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+    <script>
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyDv4Nt2rQ24HJQNDjZwvOhWY55-lB3ExXo",
+            authDomain: "studentdatabase-cbe07.firebaseapp.com",
+            projectId: "studentdatabase-cbe07",
+            storageBucket: "studentdatabase-cbe07.firebasestorage.app",
+            messagingSenderId: "645342738485",
+            appId: "1:645342738485:web:80d916dd153345df51597c"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+
+        const welcome = document.getElementById('welcome');
+        const gradeText = document.getElementById('gradeText');
+        const logoutBtn = document.getElementById('logout');
+
+        auth.onAuthStateChanged(async function(user) {
+
+            if (user === null) {
+                window.location.href = 'login.html';
+                return;
+            }
+
+            try {
+                const snapshot = await db.collection('students').doc(user.uid).get(); // user.uid
+
+                if (!snapshot.exists) {
+                    gradeText.textContent = 'No grade was found for your account.';
+                    return;
+                }
+
+                const data = snapshot.data();
+                welcome.textContent = 'Welcome, ' + data.name;
+                gradeText.textContent = 'Grade: ' + data.grade;
+            } catch (error) {
+                console.error('Firebase error:', error);
+                gradeText.textContent = 'Could not load your grade.';
+            }
+        });
+
+        logoutBtn.addEventListener('click', async function() {
+            await auth.signOut();
+            window.location.href = 'login.html';
+        });
+
+    </script>
+</body>
+</html>

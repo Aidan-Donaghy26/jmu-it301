@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Faculty</title>
+    <style>
+        table, th, td {
+            border: 1px solid black;
+            border-collapse: collapse;
+            padding: 0.4rem;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Faculty Page</h1>
+
+    <button type="button" id="logout">Log Out</button>
+
+    <h2>Add or Replace a Student</h2>
+    <form id="addForm">
+        <label for="studentUid">Student UID</label><br>
+        <input type="text" id="studentUid" required><br><br>
+
+        <label for="studentName">Name</label><br>
+        <input type="text" id="studentName" required><br><br>
+
+        <label for="studentGrade">Grade</label><br>
+        <input type="number" id="studentGrade" min="0" max="100" required><br><br>
+
+        <button type="submit">Save Student</button>
+    </form>
+
+    <p id="message"></p>
+
+    <h2>All Students</h2>
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Student ID</th>
+                <th scope="col">Grade</th>
+                <th scope="col">Result</th>
+                <th scope="col">Actions</th>
+            </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+    </table>
+
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+    <script>
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyDv4Nt2rQ24HJQNDjZwvOhWY55-lB3ExXo",
+            authDomain: "studentdatabase-cbe07.firebaseapp.com",
+            projectId: "studentdatabase-cbe07",
+            storageBucket: "studentdatabase-cbe07.firebasestorage.app",
+            messagingSenderId: "645342738485",
+            appId: "1:645342738485:web:80d916dd153345df51597c"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+        const logoutBtn = document.getElementById('logout');
+        const addForm = document.getElementById('addForm');
+        const uidInput = document.getElementById('studentUid');
+        const nameInput = document.getElementById('studentName');
+        const gradeInput = document.getElementById('studentGrade');
+        const message = document.getElementById('message');
+        const tableBody = document.getElementById('tableBody');
+
+        function getResult(grade) {
+            return grade > 50 ? 'pass' : 'fail';
+        }
+
+        function validGrade(value) {
+            return value !== '' && Number(value) >= 0 && Number(value) <= 100;
+        }
+
+        function makeCell(text) {
+            const td = document.createElement('td');
+            td.textContent = text;
+            return td;
+        }
+
+        async function loadStudents() {
+            try {
+                const snapshot = await db.collection('students').get();
+                const students = [];
+
+                snapshot.forEach(doc => {
+                    students.push({ id: doc.id, ...doc.data() });
+                });
+
+                students.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+
+                tableBody.textContent = '';
+
+                students.forEach(student => {
+                    const row = document.createElement('tr');
+                    row.appendChild(makeCell(student.name));
+                    row.appendChild(makeCell(student.id));
+
+                    const gradeCell = document.createElement('td');
+                    const input = document.createElement('input');
+                    input.type = 'number';
+                    input.min = '0';
+                    input.max = '100';
+                    input.value = student.grade;
+                    input.setAttribute('aria-label', 'Grade for ' + student.name);
+                    gradeCell.appendChild(input);
+                    row.appendChild(gradeCell);
+
+                    row.appendChild(makeCell(student.pass));
+
+                    const actions = document.createElement('td');
+                    const updateBtn = document.createElement('button');
+                    updateBtn.type = 'button';
+                    updateBtn.textContent = 'Update';
+                    updateBtn.dataset.action = 'update';
+                    updateBtn.dataset.id = student.id;
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.type = 'button';
+                    deleteBtn.textContent = 'Delete';
+                    deleteBtn.dataset.action = 'delete';
+                    deleteBtn.dataset.id = student.id;
+                    actions.appendChild(updateBtn);
+                    actions.appendChild(deleteBtn);
+                    row.appendChild(actions);
+
+                    tableBody.appendChild(row);
+                });
+            } catch (error) {
+                console.error('Firebase error:', error);
+                message.textContent = 'Could not load the students.';
+            }
+        }
+
+        auth.onAuthStateChanged(async function(user) {
+
+            if (user === null) {
+                window.location.href = 'login.html';
+                return;
+            }
+
+            try {
+                const userDoc = await db.collection('users').doc(user.uid).get();
+
+                if (!userDoc.exists || userDoc.data().rule !== 'faculty') {
+                    window.location.href = 'student.html';
+                    return;
+                }
+
+                loadStudents();
+            } catch (error) {
+                console.error('Firebase error:', error);
+                message.textContent = 'Could not check your account.';
+            }
+        });
+
+        addForm.addEventListener('submit', async function(event) {
+            event.preventDefault();
+
+            const uid = uidInput.value.trim();
+            const name = nameInput.value.trim();
+
+            if (uid === '' || name === '') {
+                message.textContent = 'Enter the student UID and name.';
+                return;
+            }
+            if (!validGrade(gradeInput.value)) {
+                message.textContent = 'The grade must be a number from 0 to 100.';
+                return;
+            }
+
+            const grade = Number(gradeInput.value);
+
+            try {
+                await db.collection('students').doc(uid).set({
+                    name: name,
+                    grade: grade,
+                    pass: getResult(grade)
+                });
+                message.textContent = 'Student saved.';
+                addForm.reset();
+                loadStudents();
+            } catch (error) {
+                console.error('Firebase error:', error);
+                message.textContent = 'Could not save the student.';
+            }
+        });
+
+        tableBody.addEventListener('click', async function(event) {
+            const button = event.target.closest('button');
+            if (!button) {
+                return;
+            }
+
+            const id = button.dataset.id;
+
+            try {
+                if (button.dataset.action === 'update') {
+                    const value = button.closest('tr').querySelector('input').value;
+
+                    if (!validGrade(value)) {
+                        message.textContent = 'The grade must be a number from 0 to 100.';
+                        return;
+                    }
+
+                    await db.collection('students').doc(id).update({
+                        grade: Number(value),
+                        pass: getResult(Number(value))
+                    });
+                    message.textContent = 'Grade updated.';
+                    loadStudents();
+
+                } else if (button.dataset.action === 'delete') {
+                    if (!confirm('Delete this student record?')) {
+                        return;
+                    }
+                    await db.collection('students').doc(id).delete();
+                    message.textContent = 'Student deleted.';
+                    loadStudents();
+                }
+            } catch (error) {
+                console.error('Firebase error:', error);
+                message.textContent = 'That action was not allowed or failed.';
+            }
+        });
+
+        logoutBtn.addEventListener('click', async function() {
+            await auth.signOut();
+            window.location.href = 'login.html';
+        });
+
+    </script>
+</body>
+</html>
